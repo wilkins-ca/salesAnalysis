@@ -1,0 +1,67 @@
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+import pyarrow # for working with the .ftr data file
+from warnings import filterwarnings
+
+filterwarnings('ignore')
+
+
+# read in data
+allData = pd.read_feather("Sales_data.ftr")
+
+# first look at data
+print(allData.head())
+print(allData.describe())
+print(allData.columns)
+print(allData.isnull().sum())
+print(allData.dtypes)
+# 186305 total rows, cols Order ID, Product, Quantity Ordered, Price Each, Order Date, Purchase Address
+# 545 nulls in each of the 6 cols; nulls comprise ~0.3% of total data, therefore we will drop them
+# all cols are objects, so we will cast them appropriately later
+allData = allData.dropna(how = 'all')
+# duplicates?
+print(f"Dupe row count = {len(allData[allData.duplicated()])}")
+# 618 dupe rows, which comprise ~0.33% rows remaining after dropping nulls. 
+# proportionally insignificant, therefore we will drop
+allData = allData.drop_duplicates()
+# remaining data shape
+print(allData.shape) # 185687 rows, 6 cols
+
+# look at month with highest sale: qty ordered * price each
+def returnMonth(x):
+    return x.split('/')[0]
+
+allData['Month'] = allData['Order Date'].apply(returnMonth)
+filter1 = allData['Month'] == 'Order Date'
+allData = allData[~filter1]
+
+# cast month as int, qty ordered as int, price each as float, and order date to datetime
+allData['Month'] = allData['Month'].astype(int)
+allData['Quantity Ordered'] = allData['Quantity Ordered'].astype(int)
+allData['Price Each'] = allData['Price Each'].astype(float)
+
+# calculate sales
+allData['Sales'] = allData['Price Each'] * allData['Quantity Ordered']
+
+# look at total sales by month
+salesByMonth = allData.groupby(['Month'])['Sales'].sum()
+maxSales = max(salesByMonth)
+print(f"max sale value = {maxSales} in month {salesByMonth.idxmax()}")
+# ^ max sale value of $4,608,295.70 in month 12 December
+# plot above info
+salesByMonth.plot(kind = 'bar', title = 'Sales Subtotaled by Month')
+plt.tight_layout()
+plt.show()
+
+# look at which city has max orders
+allData['order city'] = allData['Purchase Address'].str.split(',').str.get(1)
+# frequency table
+cityFreqs = pd.value_counts(allData['order city'])
+print(f"city with max order count = {cityFreqs.idxmax()} with order count of {max(cityFreqs)}")
+# city w max order count is San Francisco w order count of 44662
+# plot above order count info
+cityFreqs.plot(kind = 'pie', autopct = '%1.0f%%', title = 'Pct Total Orders by City')
+plt.tight_layout()
+plt.show()
