@@ -65,3 +65,57 @@ print(f"city with max order count = {cityFreqs.idxmax()} with order count of {ma
 cityFreqs.plot(kind = 'pie', autopct = '%1.0f%%', title = 'Pct Total Orders by City')
 plt.tight_layout()
 plt.show()
+
+# products that sold the most and probable reasons why
+prodCount = allData.groupby(['Product']).agg({'Quantity Ordered':'sum','Price Each':'mean'})
+prodCount = prodCount.reset_index()
+print(prodCount.head())
+
+# dual axis plot
+products = prodCount['Product'].values
+fig, ax1 = plt.subplots(figsize = (9, 6))
+
+ax2 = ax1.twinx()
+
+bars = ax1.bar(prodCount['Product'], prodCount['Quantity Ordered'], color = 'g')
+line, = ax2.plot(prodCount['Product'], prodCount['Price Each'])
+ax1.set_xticklabels(products, rotation = 'vertical', fontsize = 8)
+ax1.set_ylabel('Order Count')
+ax2.set_ylabel('Avg Price of Product')
+plt.tight_layout()
+handles = [bars[0],line]
+labels = ['Order Count', 'Avg price of product']
+handles2, labels2 = ax2.get_legend_handles_labels()
+ax1.legend(handles, labels, loc = 'upper left')
+plt.show()
+# ^ order counts of the most expensive products make sense as being much less 
+# than the order count of the cheaper producuts
+
+# look at the trend of the most sold products
+mostSold = allData['Product'].value_counts()[0:5].index
+print(mostSold)
+mostSoldDf = allData[allData['Product'].isin(mostSold)]
+print(mostSoldDf.groupby(['Month', 'Product']).size())
+
+pivot = mostSoldDf.groupby(['Month', 'Product']).size().unstack()
+# plot pivot table
+pivot.plot(figsize = (8, 6))
+plt.show()
+# ^ greater order count in Oct, Nov, Dec
+
+# check which products are most often sold together: look for same order id
+dfWDupes = allData[allData['Order ID'].duplicated(keep = False)]
+# ^ keeps order ids w multiple products in order
+# for every order id, collect all product names under one col
+dupes = dfWDupes.groupby(['Order ID'])['Product'].apply(lambda x: ','.join(x)).reset_index().rename(columns = {'Product':'groupedProducts'})
+print(dupes.head())
+
+dfMerged = dfWDupes.merge(dupes, how = 'left', on = 'Order ID')
+print(dfMerged.head())
+#drop the dupe order ids
+noDupes = dfMerged.drop_duplicates(subset = ['Order ID'])
+
+# plot top 5 appearing groups
+plt.subplots(figsize = (9, 6))
+noDupes['groupedProducts'].value_counts()[0:5].plot.pie()
+plt.show()
