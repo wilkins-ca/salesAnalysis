@@ -119,3 +119,42 @@ noDupes = dfMerged.drop_duplicates(subset = ['Order ID'])
 plt.subplots(figsize = (9, 6))
 noDupes['groupedProducts'].value_counts()[0:5].plot.pie()
 plt.show()
+
+
+# ==============================================================================
+
+
+# profitability and margins
+# no unit cost col so we assume profit margin of 30%
+profmargin = 0.3
+allData['Profit'] = allData['Price Each'] * profmargin
+allData['Profit Margin'] = profmargin
+
+# agg profit by product
+byProd = allData.groupby('Product')['Profit'].sum().sort_values(ascending = False)
+print(byProd.head(10))
+# top ten most profitable items: Macbook, iphone, thinkpad, google phone, gaming monitor
+# ultrawide monitor, airpods, flatscreen, bose headphones, and FHD monitor
+
+# can we agg by region/order location? take a look at order address col to find out
+print(allData['Purchase Address'].head())
+# Purchase address col includes full address, street, city, state, zip, so we will look at 
+# how many unique cities there are to see if it would be a granularity we want to inspect, 
+# or if there are too many cities, we will aggregate by state
+allData[['Street','City','StateZip']] = allData['Purchase Address'].str.split(',', expand = True)
+allData['City'] = allData['City'].str.strip()
+allData['State'] = allData['StateZip'].str.strip().str.split(' ').str[0]
+print(allData['State'].head())
+print(allData['City'].head())
+print(allData['City'].unique())
+print(f"# of unique cities = {len(allData['City'].unique())}")
+# 9 cities: Dallas, Boston, San Francisco, Seattle, Atlanta, NYC, Portland, and Austin
+# few enough that it makes sense to agg profit by city
+byCity = allData.groupby('City')['Profit'].sum().sort_values(ascending = False)
+print(byCity)
+# San Fran, LA, and NYC top 3 most profitable cities, w SF leading by ~800k
+
+
+# product demand classification (ML)
+# regional and seasonability breakdown?
+# sales forecasting (ML)
