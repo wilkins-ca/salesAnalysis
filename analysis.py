@@ -4,6 +4,9 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 import pyarrow # for working with the .ftr data file
 from warnings import filterwarnings
+from sklearn.model_selection import train_test_split
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import accuracy_score, confusion_matrix, classification_report
 
 filterwarnings('ignore')
 
@@ -154,7 +157,77 @@ byCity = allData.groupby('City')['Profit'].sum().sort_values(ascending = False)
 print(byCity)
 # San Fran, LA, and NYC top 3 most profitable cities, w SF leading by ~800k
 
-
 # product demand classification (ML)
+
+# agg product stats
+prodStats = allData.groupby('Product').agg({
+  'Quantity Ordered': 'sum',
+  'Price Each':'mean',
+  'Profit':'sum',
+  'Order Date': 'nunique',
+  'City':'nunique' 
+})
+
+# define target var: high demand = 1, low demand = 0
+medianQtyOrdered = prodStats['Quantity Ordered'].median()
+prodStats['DemandClass'] = (prodStats['Quantity Ordered'] > medianQtyOrdered).astype(int)
+
+# train and test split and model (random forest)
+x = prodStats[['Price Each', 'Profit','Order Date', 'City']]
+y = prodStats['DemandClass']
+
+xtrain, xtest, ytrain, ytest = train_test_split(x, y, test_size = 0.2, random_state = 37)
+model = RandomForestClassifier(random_state = 23)
+model.fit(xtrain, ytrain)
+
+ypred = model.predict(xtest)
+print(f"accuracy = {accuracy_score(ytest, ypred)}")
+print("confusion matrix:")
+print(confusion_matrix(ytest, ypred))
+print("classification report = ")
+print(classification_report(ytest, ypred))
+# first two runs came back with 100% accuracy. Obviously this means something is funky. Now we try 
+# some feature engineering to try and prevent possible leakage
+
+# try a different way of calculating demand
+demandByProd = allData.groupby('Product')['Quantity Ordered'].sum()
+highthreshold = demandByProd.quantile(0.75)
+lowthreshold = demandByProd.quantile(0.25)
+
+def classify(q):
+    if q >= highthreshold:
+        return "High"
+    elif q <= lowthreshold:
+        return "Low"
+    else:
+        return "Medium" 
+    
+demandClass = demandByProd.apply(classify)
+
+prodStats = prodStats.merge(demandClass.rename("demandClass"), on = 'Product')
+
+# train and test split and model (random forest) attempt 3
+x = prodStats[['Price Each', 'Profit','Order Date', 'City']]
+y = prodStats['demandClass']
+
+xtrain1, xtest1, ytrain1, ytest1 = train_test_split(x, y, test_size = 0.2, random_state = 37)
+model = RandomForestClassifier(random_state = 23)
+model.fit(xtrain1, ytrain1)
+
+ypred1 = model.predict(xtest1)
+print(f"accuracy = {accuracy_score(ytest1, ypred1)}")
+print("confusion matrix:")
+print(confusion_matrix(ytest1, ypred1))
+print("classification report = ")
+print(classification_report(ytest1, ypred1))
+
+# still funky; this one came back with 100% accuracy as well. something wrong with prodStats?
+print(prodStats)
+# nothing's wrong with the demand class col in prodstats, or any other col, but it is quite small for ML
+# we will reframe as per-month per-product demand rather than just per-product
+
+
+
+
 # regional and seasonability breakdown?
 # sales forecasting (ML)
